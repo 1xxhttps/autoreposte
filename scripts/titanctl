@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SERVICE="titan-reposter"
+APP="/opt/titan-auto-reposter"
+case "${1:-}" in
+ status) systemctl --no-pager --full status "$SERVICE" ;;
+ restart) sudo systemctl restart "$SERVICE"; sudo systemctl --no-pager status "$SERVICE" ;;
+ logs) sudo journalctl -u "$SERVICE" -n "${2:-100}" --no-pager ;;
+ repair) sudo systemctl daemon-reload; sudo systemctl reset-failed "$SERVICE" || true; sudo systemctl restart "$SERVICE"; sudo systemctl --no-pager status "$SERVICE" ;;
+ backup)
+   stamp="$(date +%Y%m%d-%H%M%S)"; dest="${2:-$HOME/titan-backup-$stamp}"
+   mkdir -p "$dest"; chmod 700 "$dest"
+   sudo cp "$APP/data/titan.sqlite3" "$dest/" 2>/dev/null || true
+   sudo cp "$APP/.env" "$dest/" 2>/dev/null || true
+   sudo cp "$APP/data/telethon.session" "$dest/" 2>/dev/null || true
+   sudo chown -R "$(id -u):$(id -g)" "$dest"; chmod 600 "$dest"/*
+   echo "Backup: $dest (حاوی secrets/session؛ امن نگه دارید)" ;;
+ config) sudo -u titan sed -E 's/(TOKEN|HASH|KEY)=.*/\1=[MASKED]/' "$APP/.env" ;;
+ test) cd "$APP"; sudo -u titan "$APP/.venv/bin/python" -m pytest -q ;;
+ *) echo "Usage: titanctl {status|restart|logs [N]|repair|backup [DIR]|config|test}"; exit 2 ;;
+esac
